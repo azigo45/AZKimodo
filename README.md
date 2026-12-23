@@ -10,7 +10,7 @@ AZKimodo is the complete build around [kimodo.cpp](https://github.com/localai-or
 |---|---|---|
 | **`kimodo.bat`** | One-file Windows installer and launcher. Bare machine → GPU build → web demo in the browser. | this repo, [Releases](../../releases/latest) |
 | **Engine fork** | kimodo.cpp with pose-constrained generation (`kmd-constrain`), hard pinning, weighted masks and a ~5× faster denoiser. | [azigo45/kimodo.cpp](https://github.com/azigo45/kimodo.cpp) |
-| **AZ Kimodo Motion** | Maya tool: generate from text or from poses you key by hand, bake onto an Advanced Skeleton rig or an AZ Body Rig (FK or IK), correct the poses on the timeline, recalculate. | [AZ Tools](https://aztools.xyz) library, or `azkimodo-maya-1.51.0.zip` in [Releases](../../releases/latest); source in `maya/azkimodo/` |
+| **AZ Kimodo Motion** | Maya tool: generate from text or from poses you key by hand, bake onto an Advanced Skeleton rig or an AZ Body Rig (FK or IK), correct the poses on the timeline, recalculate. | [AZ Tools](https://aztools.xyz) library, or `azkimodo-maya-1.52.1.zip` in [Releases](../../releases/latest); source in `maya/azkimodo/` |
 
 Built by **Alexander Antonov — AzRigTool**. Download more of my tools at **[aztools.xyz](https://aztools.xyz)**. Not affiliated with NVIDIA or LocalAI.
 
@@ -66,7 +66,7 @@ Apache-2.0, as upstream.
 
 ## 3. The Maya tool: AZ Kimodo Motion
 
-Developed on Maya 2025 for Windows. Needs the engine from section 1.
+Runs in Maya 2023 to 2027 on Windows (PySide2 and PySide6). Needs the engine from section 1.
 
 ### Install
 
@@ -76,8 +76,8 @@ Developed on Maya 2025 for Windows. Needs the engine from section 1.
 
 **By hand:**
 
-1. Download **`azkimodo-maya-1.51.0.zip`** from the [latest release](../../releases/latest) and unpack it.
-2. Copy the **`azkimodo`** folder into `Documents\maya\2025\scripts\`. You should end up with `Documents\maya\2025\scripts\azkimodo\az_kimodo_gen.py`.
+1. Download **`azkimodo-maya-1.52.1.zip`** from the [latest release](../../releases/latest) and unpack it.
+2. Copy the **`azkimodo`** folder into the scripts folder of your Maya, for example `Documents\maya\2025\scripts\`, or into `Documents\maya\scripts\` for every Maya version at once. You should end up with `...\scripts\azkimodo\az_kimodo_gen.py`.
 3. Start or restart Maya.
 4. Open the Script Editor, paste this into a **Python** tab and run it:
 
@@ -86,7 +86,7 @@ from azkimodo import az_kimodo_gen_qt
 az_kimodo_gen_qt.show()
 ```
 
-The window opens with `v1.51.0` in its header.
+The window opens with `v1.52.1` in its header.
 
 **Shelf button:** open the shelf you want it on and run this once. A button with the tool's icon appears there.
 
@@ -106,7 +106,7 @@ The tool finds the engine by itself: `AZ_KIMODO_ROOT` if you set that environmen
 The tool drives rigs it recognises by name:
 
 - **Advanced Skeleton** controls: `RootX_M`, `FKChest_M`, `FKWrist_L`, `FKKnee_R`, `FKToes_L`, and the rest of the standard set.
-- **AZ Body Rig** controls: `C_main_CTRL`, `C_root_CTRL`, `C_chest_FK_CTRL`, `L_wrist_FK_CTRL`, `R_knee_FK_CTRL`, `L_ball_FK_CTRL`, and the rest. Any spine length works.
+- **AZ Body Rig** controls: `C_main_CTRL`, `C_root_CTRL`, `C_chest_IK_CTRL`, `L_wrist_FK_CTRL`, `R_knee_FK_CTRL`, `L_ball_FK_CTRL`, and the rest. Any spine length works, with the FK spine or the one spine mode of AZ Body Rig 0.62.0 and later.
 - **UE5 Mannequin** skeleton: `pelvis`, `spine_05`, `clavicle_l`, `thigh_r`, `ball_l`, and the rest.
 
 **KIMO, a ready character.** KIMO, an android on AZ Body Rig, comes free with **[AZ Tools](https://aztools.xyz)** — the installer and manager of my Maya tools:
@@ -172,6 +172,7 @@ Full notices and license texts: [THIRD_PARTY.md](THIRD_PARTY.md) and [`licenses/
 
 ## Changelog
 
+- **2.6.1** — AZ Kimodo Motion 1.52.1: runs in every Maya from 2023 to 2027, and the AZ Tools package installs there too. A character saved in a newer Maya than the open one still comes in. AZ Body Rig with one spine mode (0.62.0 and later) is recognised and its spine baked on the hybrid chain. The window follows Maya's Interface Scaling. New download `azkimodo-maya-1.52.1.zip`. Installer and engine unchanged.
 - **2.6.0** — AZ Kimodo Motion 1.51.0: the engine installer `kimodo.bat` travels with the tool, in the AZ Tools package and in the zip. With no engine on the computer the window shows **ENGINE**: **INSTALL ENGINE** starts the installer after asking, and the window turns ready by itself once the engine is there. New download `azkimodo-maya-1.51.0.zip`. Installer and engine unchanged.
 - **2.5.1** — AZ Kimodo Motion 1.50.1: KIMO comes inside the AZ Kimodo Motion package of AZ Tools — one install brings the tool and the character. The hint without a character says so. New download `azkimodo-maya-1.50.1.zip`. Installer and engine unchanged.
 - **2.5.0** — AZ Kimodo Motion 1.50.0: KIMO, a ready android on AZ Body Rig, comes free with [AZ Tools](https://aztools.xyz) as **AZ Kimodo Character**; with it installed the window opens with KIMO on the stage, and without a character it says where to get one. Textures of a loaded rig file that are missing on this machine are taken from beside the file. New download `azkimodo-maya-1.50.0.zip`. Installer and engine unchanged.

@@ -23,9 +23,20 @@ Launch in Maya:
     from azkimodo import az_kimodo_gen_qt
     az_kimodo_gen_qt.show()
 
-VERSION 1.51.0
+VERSION 1.52.1
 
 History
+    1.52.1 Works the same in every Maya from 2023 on (PySide2 and PySide6):
+           a character saved in a newer Maya than the open one still comes
+           in. Maya reports the settings it does not know and the import
+           goes on; only a file that brought nothing in is an error.
+    1.52.0 AZ Body Rig with one spine mode (0.62.0 and later: no FK spine)
+           is found and driven: it is told by its chest IK control instead of
+           the chest FK one, and the generator's spine goes onto the hybrid
+           chain (C_spine_hybrid_01..03) that carries the chest IK control.
+           Rigs with an FK spine bake as before.
+    1.51.1 The window follows Maya's Interface Scaling (150-200 %): its
+           sizes and style sheets scale with it.
     1.51.0 The engine installer (kimodo.bat) travels with the tool. When no
            engine is found, the window shows ENGINE: INSTALL ENGINE asks, then
            starts the installer in a window of its own, and the window turns
@@ -392,7 +403,7 @@ except Exception:
     mel = None
     om2 = None
 
-VERSION = "1.51.0"
+VERSION = "1.52.1"
 
 def _default_root():
     """The first kimodo.cpp checkout on any drive, else C:/kimodo.cpp.
@@ -1132,7 +1143,9 @@ TRAVEL_CONTROLS = {AS_MANNY: AS_TRAVEL_CONTROL, AZ_BODY_RIG: AZ_TRAVEL_CONTROL}
 # driving the controls is what the animator actually wants.
 TARGET_SIGNATURES = {
     AS_MANNY: ("RootX_M", "FKChest_M", "FKWrist_L", "FKKnee_R", "FKToes_L"),
-    AZ_BODY_RIG: ("C_main_CTRL", "C_root_CTRL", "C_chest_FK_CTRL", "L_wrist_FK_CTRL",
+    # 1.52.0: the chest IK control, not the chest FK one - AZ Body Rig 0.62.0
+    # and later has one spine mode and no FK spine controls at all.
+    AZ_BODY_RIG: ("C_main_CTRL", "C_root_CTRL", "C_chest_IK_CTRL", "L_wrist_FK_CTRL",
                   "R_knee_FK_CTRL", "L_ball_FK_CTRL"),
     UE5_MANNY: ("pelvis", "spine_05", "clavicle_l", "thigh_r", "ball_l"),
 }
@@ -1429,6 +1442,16 @@ def _az_spine_middle(names):
     return "C_spine_%02d_FK_CTRL" % ((count + 1) // 2) if count else None
 
 
+# 1.52.0: AZ Body Rig 0.62.0 and later keep one spine mode: no FK spine, an IK
+# spine whose chest control hangs at the end of the hybrid chain - three FK-like
+# controls, each child of the one below. That chain turns the body as the FK
+# spine did, so the generator's spine goes onto it; the IK controls stay at rest
+# and the spline follows the chest.
+AZ_ONE_MODE_SPINE = {"C_pelvis_FK_CTRL": "C_spine_hybrid_01_CTRL",
+                     "C_spine_02_FK_CTRL": "C_spine_hybrid_02_CTRL",
+                     "C_chest_FK_CTRL": "C_spine_hybrid_03_CTRL"}
+
+
 def _with_alternates(mapping, names):
     middle = _az_spine_middle(names)
     resolved = []
@@ -1436,7 +1459,7 @@ def _with_alternates(mapping, names):
         if middle and _AZ_SPINE_FK.match(target):
             target = middle
         elif target not in names:
-            target = AS_ALTERNATE_CONTROLS.get(target, target)
+            target = AZ_ONE_MODE_SPINE.get(target, AS_ALTERNATE_CONTROLS.get(target, target))
         resolved.append((source, target))
     return resolved
 
@@ -4538,9 +4561,20 @@ def load_character(path):
     before = set(cmds.ls(assemblies=True, long=True) or [])
     textures_before = set(cmds.ls(type="file") or [])
     kind = "mayaBinary" if path.lower().endswith(".mb") else "mayaAscii"
-    cmds.file(path, i=True, type=kind, ignoreVersion=True,
-              preserveReferences=True, mergeNamespacesOnClash=False,
-              options="v=0;")
+    try:
+        cmds.file(path, i=True, type=kind, ignoreVersion=True,
+                  preserveReferences=True, mergeNamespacesOnClash=False,
+                  options="v=0;")
+    except RuntimeError as error:
+        # A rig saved in a newer Maya carries settings the open one does not
+        # know. Maya reports each, brings the rest in, and then raises - so
+        # only a file that brought nothing in is a failure.
+        if not [node for node in cmds.ls(assemblies=True, long=True) or []
+                if node not in before]:
+            raise
+        print("[AZ Kimodo Motion %s] %s came in with warnings from Maya %s: %s"
+              % (VERSION, os.path.basename(path),
+                 cmds.about(version=True), error))
     relink_textures([node for node in cmds.ls(type="file") or []
                      if node not in textures_before], os.path.dirname(path))
     fresh = [node for node in cmds.ls(assemblies=True, long=True) or []

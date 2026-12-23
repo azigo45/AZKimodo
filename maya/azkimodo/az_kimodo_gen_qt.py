@@ -78,6 +78,73 @@ PLACEHOLDER = ("A person throws a fast front kick with their right leg "
 # Style
 # --------------------------------------------------------------------------- #
 
+# --- Maya interface scale ------------------------------------------------------ #
+# Every size of this window is written for a 100 % screen. Maya scales its own
+# interface by Preferences > Interface > Interface Scaling without Qt doing it,
+# so at 150-200 % the window came out tiny next to Maya's own text. Autodesk's
+# Qt windows multiply their sizes by the same factor (maya.app.flux.ui.core
+# dpiScale); here geometry goes through _px() and style sheets through
+# _scale_css().
+
+_UI_SCALE = []
+
+
+def _ui_scale():
+    """Maya's interface scale that Qt does not already apply: 1.0 at 100 %, 1.5 at 150 %."""
+    if _UI_SCALE:
+        return _UI_SCALE[0]
+    value = 1.0
+    try:
+        from maya import cmds as _cmds
+        if not _cmds.about(batch=True) and hasattr(_cmds, "mayaDpiSetting"):
+            value = float(_cmds.mayaDpiSetting(query=True, realScaleValue=True) or 1.0)
+    except Exception:
+        value = 1.0
+    try:
+        try:
+            from PySide2.QtWidgets import QApplication as _QApp
+        except ImportError:
+            from PySide6.QtWidgets import QApplication as _QApp
+        ratio = float(_QApp.instance().devicePixelRatio())
+    except Exception:
+        ratio = 1.0
+    if ratio > 1.0:
+        # Qt already scales by the device pixel ratio: only the rest is ours to add.
+        value /= ratio
+    value = min(max(value, 1.0), 4.0)
+    _UI_SCALE.append(value)
+    return value
+
+
+def _px(value):
+    """A size written for a 100 % screen, in pixels of this one."""
+    return int(round(value * _ui_scale()))
+
+
+def _scale_css(sheet):
+    """Every 'Npx' of a style sheet (N > 1) times the interface scale; 1px hairlines
+    stay. Scaled text is fenced by /*azpx*/ comments, so a sheet read back with
+    styleSheet() and set again (or extended) is never scaled twice."""
+    if not sheet or _ui_scale() == 1.0:
+        return sheet
+    import re
+
+    def scale(text):
+        return re.sub(
+            r"(\d+(?:\.\d+)?)px",
+            lambda m: m.group(0) if float(m.group(1)) <= 1
+            else "{0}px".format(_px(float(m.group(1)))),
+            text)
+
+    out = []
+    for part in re.split(r"(/\*azpx\*/.*?/\*/azpx\*/)", sheet, flags=re.S):
+        if part.startswith("/*azpx*/"):
+            out.append(part)
+        elif part:
+            out.append("/*azpx*/" + scale(part) + "/*/azpx*/")
+    return "".join(out)
+
+
 def _write_check_svg():
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" '
@@ -315,7 +382,7 @@ def _row(*widgets):
     holder = QtWidgets.QWidget()
     layout = QtWidgets.QHBoxLayout(holder)
     layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(5)
+    layout.setSpacing(_px(5))
     for widget in widgets:
         if widget is None:
             layout.addStretch(1)
@@ -328,15 +395,15 @@ def _row(*widgets):
 
 def _labeled(label, widget, width=96):
     name = _label(label)
-    name.setMinimumWidth(width)
+    name.setMinimumWidth(_px(width))
     return _row(name, widget)
 
 
 def _group(title):
     box = QtWidgets.QGroupBox(title)
     outer = QtWidgets.QVBoxLayout(box)
-    outer.setContentsMargins(8, 14, 8, 8)
-    outer.setSpacing(5)
+    outer.setContentsMargins(_px(8), _px(14), _px(8), _px(8))
+    outer.setSpacing(_px(5))
     return box, outer
 
 
@@ -370,13 +437,13 @@ class _SiteLogo(QtWidgets.QLabel):
 
 def _progress_bar():
     bar = QtWidgets.QProgressBar()
-    bar.setFixedHeight(14)
+    bar.setFixedHeight(_px(14))
     bar.setVisible(False)
     bar.setAlignment(QtCore.Qt.AlignCenter)
     bar.setStyleSheet(
-        "QProgressBar { background:#232529; border:1px solid #202225;"
+        _scale_css("QProgressBar { background:#232529; border:1px solid #202225;"
         " border-radius:3px; color:#d7dae0; font-size:9px; }"
-        "QProgressBar::chunk { background:#4f8a4b; border-radius:2px; }")
+        "QProgressBar::chunk { background:#4f8a4b; border-radius:2px; }"))
     return bar
 
 
@@ -403,19 +470,19 @@ class SegmentWidget(QtWidgets.QFrame):
         self.setObjectName("segment")
 
         layout = QtWidgets.QVBoxLayout(self)
-        layout.setContentsMargins(7, 6, 7, 7)
-        layout.setSpacing(5)
+        layout.setContentsMargins(_px(7), _px(6), _px(7), _px(7))
+        layout.setSpacing(_px(5))
 
         self.lbl_index = _label("SEGMENT %d" % index)
-        self.lbl_index.setStyleSheet("color:#7ea6d8;font-size:9px;font-weight:700;")
+        self.lbl_index.setStyleSheet(_scale_css("color:#7ea6d8;font-size:9px;font-weight:700;"))
         self.btn_remove = _btn("x", "sm", "Remove this segment",
                                lambda: self.removed.emit(self))
-        self.btn_remove.setFixedWidth(24)
+        self.btn_remove.setFixedWidth(_px(24))
         layout.addWidget(_row(self.lbl_index, None, self.btn_remove))
 
         self.txt_prompt = QtWidgets.QPlainTextEdit()
         self.txt_prompt.setPlaceholderText(PLACEHOLDER)
-        self.txt_prompt.setFixedHeight(52)
+        self.txt_prompt.setFixedHeight(_px(52))
         self.txt_prompt.setToolTip(
             "English, third person, describe the body:\n"
             "  \"A person ... with their right leg ... and plants the foot back down.\"\n"
@@ -426,7 +493,7 @@ class SegmentWidget(QtWidgets.QFrame):
                                   "Frames for this segment (30 fps)")
         self.spin_frames.valueChanged.connect(self._update_seconds)
         self.lbl_seconds = _label("")
-        self.lbl_seconds.setStyleSheet("color:#7d828c;font-size:9px;")
+        self.lbl_seconds.setStyleSheet(_scale_css("color:#7d828c;font-size:9px;"))
         layout.addWidget(_row(_label("Frames"), self.spin_frames,
                               self.lbl_seconds, None))
         self._update_seconds()
@@ -454,10 +521,10 @@ class _HelpDialog(QtWidgets.QDialog):
         super(_HelpDialog, self).__init__(parent)
         self.setWindowTitle("AZ Kimodo Motion - quick start")
         self.setWindowFlags(QtCore.Qt.Window)
-        self.resize(460, 440)
+        self.resize(_px(460), _px(440))
 
         layout = QtWidgets.QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setContentsMargins(_px(10), _px(10), _px(10), _px(10))
         browser = QtWidgets.QTextBrowser()
         browser.setHtml(
             "<h3 style='color:#9ec2f0'>What this does</h3>"
@@ -526,7 +593,7 @@ class _HelpDialog(QtWidgets.QDialog):
             "<i>%s</i>.</p>" % core.DEFAULT_ROOT)
         layout.addWidget(browser)
         footer = _label("%s - AZ Kimodo Motion v%s" % (AUTHOR, UI_VERSION))
-        footer.setStyleSheet("color:#7d828c;font-size:9px;")
+        footer.setStyleSheet(_scale_css("color:#7d828c;font-size:9px;"))
         layout.addWidget(_row(footer, None, _site_link()))
 
 
@@ -543,12 +610,12 @@ class _PoseDialog(QtWidgets.QDialog):
         self._time_callback = None
         self.setWindowTitle("AZ Kimodo Motion - poses")
         self.setWindowFlags(QtCore.Qt.Tool)
-        self.setMinimumWidth(300)
-        self.resize(320, 460)
+        self.setMinimumWidth(_px(300))
+        self.resize(_px(320), _px(460))
 
         layout = QtWidgets.QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(6)
+        layout.setContentsMargins(_px(10), _px(10), _px(10), _px(10))
+        layout.setSpacing(_px(6))
 
         self.list_poses = QtWidgets.QListWidget()
         self.list_poses.setToolTip("Click a pose to go to its frame.")
@@ -601,7 +668,7 @@ class _PoseDialog(QtWidgets.QDialog):
 
         self.lbl_status = _label("")
         self.lbl_status.setWordWrap(True)
-        self.lbl_status.setStyleSheet("color:#7d828c;font-size:9px;")
+        self.lbl_status.setStyleSheet(_scale_css("color:#7d828c;font-size:9px;"))
         layout.addWidget(self.lbl_status)
 
     def showEvent(self, event):
@@ -713,9 +780,9 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
         self.setObjectName(WINDOW_OBJECT_NAME)
         self.setWindowTitle("AZ Kimodo Motion")
         self.setWindowFlags(QtCore.Qt.Window)
-        self.setMinimumWidth(400)
-        self.resize(430, 780)
-        self.setStyleSheet(_build_stylesheet())
+        self.setMinimumWidth(_px(400))
+        self.resize(_px(430), _px(780))
+        self.setStyleSheet(_scale_css(_build_stylesheet()))
         if os.path.isfile(_ICON_PATH):
             self.setWindowIcon(QtGui.QIcon(_ICON_PATH))
 
@@ -755,8 +822,8 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
         self._engine_timer.timeout.connect(self._check_engine)
 
         root = QtWidgets.QVBoxLayout(self)
-        root.setContentsMargins(10, 10, 10, 10)
-        root.setSpacing(8)
+        root.setContentsMargins(_px(10), _px(10), _px(10), _px(10))
+        root.setSpacing(_px(8))
         root.addWidget(self._build_header())
         root.addWidget(self._build_body(), 1)
 
@@ -766,7 +833,7 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
         root.addWidget(self.progress)
 
         self.lbl_status = _label("")
-        self.lbl_status.setStyleSheet("color:#7d828c;font-size:9px;")
+        self.lbl_status.setStyleSheet(_scale_css("color:#7d828c;font-size:9px;"))
         self.lbl_status.setWordWrap(True)
         root.addWidget(self.lbl_status)
         # A row of its own: the sentence is long and the status needs its width.
@@ -793,10 +860,10 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
 
         header = QtWidgets.QFrame()
         header.setObjectName("header")
-        header.setFixedHeight(64)
+        header.setFixedHeight(_px(64))
         hl = QtWidgets.QHBoxLayout(header)
-        hl.setContentsMargins(12, 8, 12, 8)
-        hl.setSpacing(10)
+        hl.setContentsMargins(_px(12), _px(8), _px(12), _px(8))
+        hl.setSpacing(_px(10))
         hl.addWidget(self._build_logo())
 
         text_box = QtWidgets.QVBoxLayout()
@@ -818,7 +885,7 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
         outer.addWidget(header)
         accent = QtWidgets.QFrame()
         accent.setObjectName("accentBar")
-        accent.setFixedHeight(2)
+        accent.setFixedHeight(_px(2))
         outer.addWidget(accent)
         return container
 
@@ -827,7 +894,7 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
             if os.path.isfile(path):
                 pixmap = QtGui.QPixmap(path)
                 if not pixmap.isNull():
-                    pixmap = pixmap.scaledToHeight(46, QtCore.Qt.SmoothTransformation)
+                    pixmap = pixmap.scaledToHeight(_px(46), QtCore.Qt.SmoothTransformation)
                     return _SiteLogo(pixmap)
         mono = _label("aZ", "logoMono")
         mono.setAlignment(QtCore.Qt.AlignCenter)
@@ -837,7 +904,7 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
         # Keep a Python reference: a modeless Qt dialog held only by a local
         # is collected the moment the handler returns.
         self._help_dialog = _HelpDialog(self)
-        self._help_dialog.setStyleSheet(self.styleSheet())
+        self._help_dialog.setStyleSheet(_scale_css(self.styleSheet()))
         self._help_dialog.show()
 
     # -- body ------------------------------------------------------------- #
@@ -846,7 +913,7 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
         inner = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(inner)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(_px(8))
 
         # The everyday path stays on screen: who, what, generate, adjust.
         # Everything else waits behind one button. ENGINE shows only while
@@ -861,7 +928,7 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
         advanced = QtWidgets.QWidget()
         advanced_layout = QtWidgets.QVBoxLayout(advanced)
         advanced_layout.setContentsMargins(0, 0, 0, 0)
-        advanced_layout.setSpacing(8)
+        advanced_layout.setSpacing(_px(8))
         advanced_layout.addWidget(self._build_model_group())
         advanced_layout.addWidget(self._build_solver_group())
         advanced_layout.addWidget(self._build_scene_group())
@@ -975,7 +1042,7 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
 
         self.lbl_model_note = _label("")
         self.lbl_model_note.setWordWrap(True)
-        self.lbl_model_note.setStyleSheet("color:#7d828c;font-size:9px;")
+        self.lbl_model_note.setStyleSheet(_scale_css("color:#7d828c;font-size:9px;"))
         layout.addWidget(self.lbl_model_note)
         self._describe_model()
         return box
@@ -1000,7 +1067,7 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
         pane = QtWidgets.QFrame()
         pane.setObjectName("tabPane")
         pane_layout = QtWidgets.QVBoxLayout(pane)
-        pane_layout.setContentsMargins(6, 6, 6, 6)
+        pane_layout.setContentsMargins(_px(6), _px(6), _px(6), _px(6))
         self.motion_stack = QtWidgets.QStackedWidget()
         self.motion_stack.setObjectName("tabStack")
         pane_layout.addWidget(self.motion_stack)
@@ -1010,14 +1077,14 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
         page.setObjectName("tabPage")
         layout = QtWidgets.QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(5)
+        layout.setSpacing(_px(5))
         self.seg_layout = QtWidgets.QVBoxLayout()
         self.seg_layout.setContentsMargins(0, 0, 0, 0)
-        self.seg_layout.setSpacing(6)
+        self.seg_layout.setSpacing(_px(6))
         layout.addLayout(self.seg_layout)
 
         self.lbl_total = _label("")
-        self.lbl_total.setStyleSheet("color:#7d828c;font-size:9px;")
+        self.lbl_total.setStyleSheet(_scale_css("color:#7d828c;font-size:9px;"))
         layout.addWidget(_row(
             _btn("+ Add segment", "sm", "Chain another action onto this take",
                  self._add_segment),
@@ -1119,7 +1186,7 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
 
         self.lbl_pin_mode = _label("")
         self.lbl_pin_mode.setWordWrap(True)
-        self.lbl_pin_mode.setStyleSheet("color:#7d828c;font-size:9px;")
+        self.lbl_pin_mode.setStyleSheet(_scale_css("color:#7d828c;font-size:9px;"))
         layout.addWidget(self.lbl_pin_mode)
 
         self.spin_pin_frame = _ispin(0, 0, 10000,
@@ -1163,11 +1230,11 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
             QtWidgets.QAbstractItemView.SingleSelection)
         self.table_pins.setEditTriggers(
             QtWidgets.QAbstractItemView.NoEditTriggers)
-        self.table_pins.setFixedHeight(150)
+        self.table_pins.setFixedHeight(_px(150))
         head = self.table_pins.horizontalHeader()
         head.setStretchLastSection(False)
         for column, width in ((0, 58), (1, 58), (3, 56), (4, 62), (5, 28)):
-            self.table_pins.setColumnWidth(column, width)
+            self.table_pins.setColumnWidth(column, _px(width))
         head.setSectionResizeMode(2, QtWidgets.QHeaderView.Stretch)
         self.table_pins.currentCellChanged.connect(self._select_pin_cell)
         layout.addWidget(self.table_pins)
@@ -1222,7 +1289,7 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
 
         self.lbl_target = _label("Looking for the character...")
         self.lbl_target.setWordWrap(True)
-        self.lbl_target.setStyleSheet("font-size:11px;")
+        self.lbl_target.setStyleSheet(_scale_css("font-size:11px;"))
         layout.addWidget(self.lbl_target)
 
         self.btn_change_character = _btn(
@@ -1237,7 +1304,7 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
         self.char_tools = QtWidgets.QWidget()
         tools = QtWidgets.QVBoxLayout(self.char_tools)
         tools.setContentsMargins(0, 0, 0, 0)
-        tools.setSpacing(5)
+        tools.setSpacing(_px(5))
         self.char_tools.setVisible(False)
         self.btn_change_character.toggled.connect(self.char_tools.setVisible)
         layout.addWidget(self.char_tools)
@@ -1247,7 +1314,7 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
         self.line_target.setPlaceholderText("rig root")
         self.line_target.setToolTip("The node the animation is written under. "
                                     "Set by itself; Use selected overrides it.")
-        self.line_target.setStyleSheet("color:#7d828c;font-size:9px;")
+        self.line_target.setStyleSheet(_scale_css("color:#7d828c;font-size:9px;"))
         tools.addWidget(self.line_target)
 
         tools.addWidget(_row(
@@ -1434,10 +1501,10 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
         page.setObjectName("tabPage")
         layout = QtWidgets.QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(5)
+        layout.setSpacing(_px(5))
 
         self.list_keys = QtWidgets.QListWidget()
-        self.list_keys.setFixedHeight(130)
+        self.list_keys.setFixedHeight(_px(130))
         self.list_keys.setToolTip(
             "Your poses. Click one to go to its frame and put it back on the\n"
             "character.")
@@ -1446,7 +1513,7 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
 
         self.lbl_key_length = _label("")
         self.lbl_key_length.setWordWrap(True)
-        self.lbl_key_length.setStyleSheet("color:#7d828c;font-size:9px;")
+        self.lbl_key_length.setStyleSheet(_scale_css("color:#7d828c;font-size:9px;"))
         layout.addWidget(self.lbl_key_length)
 
         self.btn_key_update = _btn(
@@ -1476,7 +1543,7 @@ class AZKimodoMotionWindow(QtWidgets.QDialog):
                       "press New pose here. GENERATE MOTION fills in the motion "
                       "between the poses - no prompt needed.")
         hint.setWordWrap(True)
-        hint.setStyleSheet("color:#7d828c;font-size:9px;")
+        hint.setStyleSheet(_scale_css("color:#7d828c;font-size:9px;"))
         layout.addWidget(hint)
         self._sync_key_buttons()
         return page
